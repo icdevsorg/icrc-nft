@@ -4,6 +4,7 @@
 
 - Updated to the class+ library.
 - Breaking Change: You will need to update your args and class setup functions.
+- Fix for ICRC37 to allow batch transfer_from
 
 # v0.2.2
 

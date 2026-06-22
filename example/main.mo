@@ -8,8 +8,8 @@ import CertifiedData "mo:base/CertifiedData";
 
 import CertTree "mo:cert/CertTree";
 
-import ICRC7 "mo:icrc7-mo";
-import ICRC37 "mo:icrc37-mo";
+import ICRC7 "../../icrc7.mo/src";
+import ICRC37 "../../icrc37.mo/src";
 import ICRC3 "mo:icrc3-mo";
 
 import ICRC7Default "./initial_state/icrc7";
@@ -336,7 +336,7 @@ shared(_init_msg) actor class Example(_args : {
   //Update calls
 
   public shared(msg) func icrc37_approve_tokens(args: [ApproveTokenArg]) : async [?ApproveTokenResult] {
-
+    D.print("icrc37_approve_tokens called with args: " # debug_show(args));
     switch(icrc37().approve_transfers<system>(msg.caller, args)){
         case(#ok(val)) val;
         case(#err(err)) D.trap(err);

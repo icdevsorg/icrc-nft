@@ -1,0 +1,17 @@
+{
+  "name": "icrc-nft-pic-tests",
+  "version": "1.0.0",
+  "description": "PocketIC tests for the icrc_nft.mo example canister",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "pretest": "dfx build icrc7 --check"
+  },
+  "devDependencies": {
+    "@dfinity/pic": "^0.22.0",
+    "@icp-sdk/core": "^5.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  }
+}
