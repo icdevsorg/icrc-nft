@@ -5,8 +5,7 @@ import Time "mo:base/Time";
 import Nat "mo:base/Nat";
 import D "mo:base/Debug";
 import CertifiedData "mo:base/CertifiedData";
-
-import CertTree "mo:cert/CertTree";
+import List "mo:core/List";
 
 import ICRC7 "../../icrc7.mo/src";
 import ICRC37 "../../icrc37.mo/src";
@@ -18,10 +17,10 @@ import ICRC3Default "./initial_state/icrc3";
 import ClassPlus "mo:class-plus";
 
 
-shared(_init_msg) actor class Example(_args : {
+shared(_init_msg) persistent actor class Example(_args : {
   icrc7_args: ?ICRC7.InitArgList;
   icrc37_args: ?ICRC37.InitArgList;
-  icrc3_args: ICRC3.InitArgs;
+  icrc3_args: ?ICRC3.InitArgs;
 }) = this {
 
   type Account =                          ICRC7.Account;
@@ -60,10 +59,10 @@ shared(_init_msg) actor class Example(_args : {
   stable var original_args = _args;
 
 
-  stable let cert_store : CertTree.Store = CertTree.newStore();
-  let ct = CertTree.Ops(cert_store);
+  stable let cert_store : ICRC3.CertTree.Store = ICRC3.CertTree.newStore();
+  transient let ct = ICRC3.CertTree.Ops(cert_store);
 
-  private func get_certificate_store() : CertTree.Store {
+  private func get_certificate_store() : ICRC3.CertTree.Store {
     D.print("returning cert store " # debug_show(cert_store));
     return cert_store;
   };
@@ -76,54 +75,37 @@ shared(_init_msg) actor class Example(_args : {
     return true;
   };
 
-  let initManager = ClassPlus.ClassPlusInitializationManager(init_msg.caller, Principal.fromActor(this), true);
+  transient let initManager = ClassPlus.ClassPlusInitializationManager<system>(init_msg.caller, Principal.fromActor(this), true);
 
-  stable var icrc3_migration_state = ICRC3.init(
-    ICRC3.initialState() ,
-    #v0_1_0(#id), 
-    switch(_args.icrc3_args){
-      case(null) ICRC3Default.defaultConfig(init_msg.caller);
-      case(?val) ?val : ICRC3.InitArgs;
-      }, 
-    init_msg.caller);
+  stable var icrc3_migration_state = ICRC3.initialState();
 
   
   private func get_icrc3_environment() : ICRC3.Environment{
-    ?{
-      updated_certification = ?updated_certification;
+    {
+      advanced = ?{
+        updated_certification = ?updated_certification;
+        icrc85 = null;
+      };
       get_certificate_store = ?get_certificate_store;
+      var org_icdevs_timer_tool = null;
     };
   };
-
-  let #v0_1_0(#data(icrc3_state_current)) = icrc3_migration_state;
-
-  private var _icrc3: ?ICRC3.ICRC3 = null;
-
-  private func get_icrc3_state() : ICRC3.CurrentState {
-    return icrc3_state_current;
-  };
-  
-  
 
   D.print("Initargs: " # debug_show(_args));
 
-  
-
-  
-
-  func icrc3() : ICRC3.ICRC3 {
-    switch(_icrc3){
-      case(null){
-        let initclass : ICRC3.ICRC3 = ICRC3.ICRC3(?icrc3_migration_state, Principal.fromActor(this), get_icrc3_environment());
-        
-        D.print("ensure should be done: " # debug_show(initclass.supported_block_types()));
-        _icrc3 := ?initclass;
-        
-        initclass;
-      };
-      case(?val) val;
+  transient let icrc3 = ICRC3.Init({
+    org_icdevs_class_plus_manager = initManager;
+    initialState = icrc3_migration_state;
+    args = switch(_args.icrc3_args){
+      case(null) ?ICRC3Default.defaultConfig(init_msg.caller);
+      case(?val) ?val : ?ICRC3.InitArgs;
     };
-  };
+    pullEnvironment = ?get_icrc3_environment;
+    onInitialize = null;
+    onStorageChange = func(new_state : ICRC3.State) {
+      icrc3_migration_state := new_state;
+    };
+  });
 
   stable var icrc7_migration_state = ICRC7.initialState();
 
@@ -137,7 +119,7 @@ shared(_init_msg) actor class Example(_args : {
     };
   };
 
-  let icrc7 = ICRC7.Init<system>({
+  transient let icrc7 = ICRC7.Init({
       manager = initManager;
       initialState = icrc7_migration_state;
       args = switch(do?{original_args.icrc7_args!}){
@@ -179,8 +161,8 @@ shared(_init_msg) actor class Example(_args : {
   };
 
 
-  let icrc37 = ICRC37.Init<system>({
-    manager = initManager;
+  transient let icrc37 = ICRC37.Init({
+    org_icdevs_class_plus_manager = initManager;
     initialState = icrc37_migration_state;
     args = switch(do?{original_args.icrc37_args!}){
       case(null) ICRC37Default.defaultConfig(init_msg.caller);
@@ -196,7 +178,7 @@ shared(_init_msg) actor class Example(_args : {
     };
   });
 
-  private var canister_principal : ?Principal = null;
+  private transient var canister_principal : ?Principal = null;
 
   public query func icrc7_symbol() : async Text {
     return switch(icrc7().get_ledger_info().symbol){
@@ -325,11 +307,13 @@ shared(_init_msg) actor class Example(_args : {
   };
 
   public query func icrc10_supported_standards() : async ICRC7.SupportedStandards {
-    //todo: figure this out
-    return [
-      {name = "ICRC-7"; url = "https://github.com/dfinity/ICRC/ICRCs/ICRC-7"},
-      {name = "ICRC-10"; url = "https://github.com/dfinity/ICRC/ICRCs/ICRC-10"},
-      {name = "ICRC-37"; url = "https://github.com/dfinity/ICRC/ICRCs/ICRC-37"}];
+    let standards = Vec.new<{name : Text; url : Text}>();
+    Vec.addFromIter(standards, icrc7().supported_standards().vals());
+    Vec.add(standards, {name = "ICRC-10"; url = "https://github.com/dfinity/ICRC/ICRCs/ICRC-10"});
+    Vec.addFromIter(standards, [
+      {name = "ICRC-37"; url = "https://github.com/dfinity/ICRC/ICRCs/ICRC-37"}
+    ].vals());
+    Vec.toArray(standards);
   };
 
 
@@ -481,7 +465,7 @@ shared(_init_msg) actor class Example(_args : {
     icrc3().update_supported_blocks(Buffer.toArray(supportedBlocks));
   };
 
-  initManager.calls.add(ensure_block_types);
+  List.add(initManager.calls, ensure_block_types);
   
 
 };

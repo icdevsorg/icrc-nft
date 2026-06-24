@@ -17,7 +17,7 @@ dfx deploy icrc7 --argument 'record {icrc7_args = null; icrc37_args =null; icrc3
 
 This will produce an NFT canister with the default config.  For more fine grained control, please consult the documentation for each project:
 
-- ICRC3 - Transaction Log and Archive - https://github.com/PanIndustrial-Org/icrc37.mo
+- ICRC3 - Transaction Log and Archive - https://github.com/PanIndustrial-Org/icrc3.mo
 - ICRC7 - Base NFT - https://github.com/PanIndustrial-Org/icrc7.mo
 - ICRC37 - Approval workflow - https://github.com/PanIndustrial-Org/icrc37.mo
 
